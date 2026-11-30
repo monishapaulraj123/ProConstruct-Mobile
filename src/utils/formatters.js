@@ -3,15 +3,25 @@
  */
 
 export function formatCurrencyINR(value) {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) {
-    return '₹0';
+  if (
+    value === null ||
+    value === undefined ||
+    value === '' ||
+    Number.isNaN(Number(value))
+  ) {
+    return '—';
   }
   return '₹' + Number(value).toLocaleString('en-IN');
 }
 
 export function formatShortINR(value) {
-  if (value === null || value === undefined || Number.isNaN(Number(value))) {
-    return '₹0';
+  if (
+    value === null ||
+    value === undefined ||
+    value === '' ||
+    Number.isNaN(Number(value))
+  ) {
+    return '—';
   }
   const num = Number(value);
   const absVal = Math.abs(num);

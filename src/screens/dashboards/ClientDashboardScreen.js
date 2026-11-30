@@ -246,7 +246,7 @@ export default function ClientDashboardScreen({ navigation }) {
               style={[
                 styles.updateRow,
                 idx < MOCK_CLIENT_DASHBOARD.recentUpdates.length - 1 &&
-                  styles.rowBorder,
+                styles.rowBorder,
               ]}
             >
               <View style={styles.updateDot} />

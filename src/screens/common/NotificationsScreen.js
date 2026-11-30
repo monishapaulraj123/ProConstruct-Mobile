@@ -32,7 +32,7 @@ export default function NotificationsScreen({ navigation }) {
       header={
         <AppHeader
           title="Notifications"
-          subtitle={`${getRoleDisplayLabel(role)} alerts`}
+          subtitle={`${getRoleDisplayLabel(role)} · Preview alerts (Stage 4+)`}
           showBack
           onBackPress={() => navigation.goBack()}
         />

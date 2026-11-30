@@ -248,7 +248,20 @@ export const ROLE_TAB_CONFIG = {
       label: 'Project',
       icon: 'business-outline',
       activeIcon: 'business',
-      component: ProjectsListScreen,
+      component: ModulePlaceholderScreen,
+      initialParams: {
+        title: 'My Project',
+        subtitle: 'Secure Client API Required',
+        iconName: 'business-outline',
+        description:
+          'Client project visibility will connect once the backend enforces authenticated client ownership on project endpoints. Global project data is withheld from client accounts.',
+        plannedFeatures: [
+          'Authenticated client-owned project progress',
+          'Stage-by-stage construction milestones',
+          'Assigned site supervisor contact details',
+        ],
+        endpointHint: 'Pending secure route auth: /api/dashboard/client-stats',
+      },
     },
     {
       name: 'Updates',

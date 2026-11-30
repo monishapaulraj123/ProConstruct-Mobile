@@ -6,185 +6,96 @@ import {
   ScreenContainer,
   WelcomeHeader,
   SectionHeader,
-  ProgressIndicator,
-  StatusBadge,
   QuickActionButton,
-  PrimaryButton,
+  StatusBadge,
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
 import { getRoleDisplayLabel } from '../../utils/roleUtils';
-import {
-  MOCK_WORKER_TODAY,
-  MOCK_WORKER_TASKS,
-  MOCK_WORKER_ANNOUNCEMENTS,
-  MOCK_NOTIFICATIONS,
-} from '../../data';
 
 export default function WorkerDashboardScreen({ navigation }) {
   const { user, role } = useAuth();
 
-  const unreadCount = (MOCK_NOTIFICATIONS.WORKER || []).filter(
-    (n) => n.unread
-  ).length;
-
   return (
     <ScreenContainer>
       <WelcomeHeader
-        greeting="Good Afternoon,"
+        greeting="Welcome,"
         userName={user?.name || 'Field Worker'}
         roleLabel={getRoleDisplayLabel(role)}
         contextSubtitle={
-          user?.assigned_site_name ||
-          `${MOCK_WORKER_TODAY.siteName} (${MOCK_WORKER_TODAY.siteCode})`
+          user?.assigned_site_name || user?.email || 'Field Worker Portal'
         }
         avatarUrl={user?.avatar}
-        notificationCount={unreadCount}
         onNotificationPress={() => navigation.navigate('Notifications')}
         onProfilePress={() => navigation.navigate('Profile')}
       />
 
-      {/* Attendance & Shift Status Card */}
+      {/* Honest Stage 3 Data Availability Notice */}
       <View style={styles.section}>
         <SectionHeader
-          title="Today's Attendance"
-          actionLabel="History"
-          onActionPress={() => navigation.navigate('Attendance')}
+          title="Work & Attendance Status"
+          subtitle="Live API integration schedule"
         />
-        <View style={styles.attendanceCard}>
-          <View style={styles.attendanceTop}>
-            <View style={styles.attendanceTitleWrap}>
-              <Text style={styles.siteTitle}>{MOCK_WORKER_TODAY.siteName}</Text>
-              <Text style={styles.shiftText}>
-                Shift: {MOCK_WORKER_TODAY.shiftTiming}
-              </Text>
-            </View>
-            <StatusBadge status={MOCK_WORKER_TODAY.attendanceStatus} />
-          </View>
-
-          <View style={styles.statsStrip}>
-            <View style={styles.statCell}>
-              <Text style={styles.statLbl}>Check-In</Text>
-              <Text style={styles.statVal}>{MOCK_WORKER_TODAY.checkInTime}</Text>
-            </View>
-            <View style={styles.dividerV} />
-            <View style={styles.statCell}>
-              <Text style={styles.statLbl}>Logged Today</Text>
-              <Text style={styles.statVal}>
-                {MOCK_WORKER_TODAY.hoursLoggedLabel}
-              </Text>
-            </View>
-            <View style={styles.dividerV} />
-            <View style={styles.statCell}>
-              <Text style={styles.statLbl}>This Month</Text>
-              <Text style={styles.statVal}>
-                {MOCK_WORKER_TODAY.attendanceThisMonth}
-              </Text>
-            </View>
-          </View>
-
-          <PrimaryButton
-            title="Open Site Attendance View"
-            iconName="location-outline"
-            onPress={() => navigation.navigate('Attendance')}
-            style={styles.attendanceBtn}
-          />
-          <Text style={styles.previewHint}>
-            Stage 1 UI preview · Live GPS check-in connects in Stage 2
-          </Text>
-        </View>
-      </View>
-
-      {/* Assigned Work Items */}
-      <View style={styles.section}>
-        <SectionHeader
-          title="My Assigned Work"
-          subtitle="Today's site tasks"
-          actionLabel="All Tasks"
-          onActionPress={() => navigation.navigate('MyWork')}
-        />
-        <View style={styles.stackGap}>
-          {MOCK_WORKER_TASKS.map((task) => (
-            <View key={task.id} style={styles.taskCard}>
-              <View style={styles.taskHeader}>
-                <Text style={styles.taskTitle}>{task.title}</Text>
-                <StatusBadge status={task.status} />
-              </View>
-              <View style={styles.taskMetaRow}>
-                <View style={styles.metaItem}>
-                  <Ionicons
-                    name="layers-outline"
-                    size={13}
-                    color={colors.primary}
-                  />
-                  <Text style={styles.metaText}>{task.zone}</Text>
-                </View>
-                <View style={styles.metaItem}>
-                  <Ionicons
-                    name="time-outline"
-                    size={13}
-                    color={colors.secondaryDark}
-                  />
-                  <Text style={styles.metaText}>Target {task.dueTime}</Text>
-                </View>
-              </View>
-              <ProgressIndicator
-                value={task.progress}
-                label="Task Completion"
-                style={styles.taskProgress}
+        <View style={styles.noticeCard}>
+          <View style={styles.noticeTop}>
+            <View style={styles.iconWrap}>
+              <Ionicons
+                name="shield-checkmark-outline"
+                size={22}
+                color={colors.primary}
               />
             </View>
-          ))}
+            <View style={styles.noticeHeadText}>
+              <Text style={styles.noticeTitle}>
+                Worker Data Integration Scheduled for Later Stage
+              </Text>
+              <StatusBadge label="Not Connected in Stage 3" tone="gold" />
+            </View>
+          </View>
+
+          <Text style={styles.noticeBody}>
+            Worker task assignments and GPS site attendance APIs are not part of
+            Stage 3. Global Admin statistics and project listings are withheld
+            from worker accounts to protect role boundaries.
+          </Text>
+
+          {user?.assigned_site_name ? (
+            <View style={styles.siteInfoChip}>
+              <Ionicons
+                name="location-outline"
+                size={15}
+                color={colors.primaryDark}
+              />
+              <Text style={styles.siteInfoText}>
+                Assigned Site (from profile): {user.assigned_site_name}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
-      {/* Quick Actions */}
+      {/* Worker Navigation Modules */}
       <View style={styles.section}>
-        <SectionHeader title="Quick Access" />
+        <SectionHeader title="Worker Modules" />
         <View style={styles.stackGap}>
           <QuickActionButton
-            title="My Assigned Work List"
-            subtitle="View daily work scope & supervisor instructions"
+            title="My Assigned Work"
+            subtitle="Scheduled for upcoming integration stage"
             iconName="hammer-outline"
             onPress={() => navigation.navigate('MyWork')}
           />
           <QuickActionButton
-            title="Site Updates & Safety"
-            subtitle="Announcements from your site supervisor"
-            iconName="megaphone-outline"
+            title="Site Attendance"
+            subtitle="GPS check-in & shift history (Stage 4+)"
+            iconName="location-outline"
             tone="gold"
+            onPress={() => navigation.navigate('Attendance')}
+          />
+          <QuickActionButton
+            title="Site Announcements"
+            subtitle="Safety briefings & updates (Stage 4+)"
+            iconName="megaphone-outline"
             onPress={() => navigation.navigate('Updates')}
           />
-        </View>
-      </View>
-
-      {/* Site Announcements */}
-      <View style={styles.section}>
-        <SectionHeader
-          title="Site Announcements"
-          actionLabel="View All"
-          onActionPress={() => navigation.navigate('Updates')}
-        />
-        <View style={styles.stackGap}>
-          {MOCK_WORKER_ANNOUNCEMENTS.map((item) => (
-            <View key={item.id} style={styles.announcementCard}>
-              <View style={styles.announcementTop}>
-                <View style={styles.announcementIcon}>
-                  <Ionicons
-                    name="megaphone-outline"
-                    size={17}
-                    color={colors.primary}
-                  />
-                </View>
-                <View style={styles.announcementBody}>
-                  <Text style={styles.announcementTitle}>{item.title}</Text>
-                  <Text style={styles.announcementDetail}>{item.detail}</Text>
-                  <Text style={styles.announcementMeta}>
-                    {item.postedBy} · {item.time}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          ))}
         </View>
       </View>
     </ScreenContainer>
@@ -195,7 +106,7 @@ const styles = StyleSheet.create({
   section: {
     marginTop: spacing.lg,
   },
-  attendanceCard: {
+  noticeCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
     padding: spacing.md,
@@ -203,144 +114,51 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     ...shadows.card,
   },
-  attendanceTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  attendanceTitleWrap: {
-    flex: 1,
-  },
-  siteTitle: {
-    fontSize: typography.sizes.lg,
-    fontWeight: typography.weights.bold,
-    color: colors.textPrimary,
-  },
-  shiftText: {
-    fontSize: typography.sizes.sm,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  statsStrip: {
+  noticeTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.backgroundSecondary,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: spacing.sm,
-    marginTop: spacing.md,
-  },
-  statCell: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  statLbl: {
-    fontSize: typography.sizes.xs,
-    color: colors.textMuted,
-  },
-  statVal: {
-    fontSize: typography.sizes.md,
-    fontWeight: typography.weights.bold,
-    color: colors.textAccent,
-    marginTop: 2,
-  },
-  dividerV: {
-    width: 1,
-    height: 28,
-    backgroundColor: colors.borderStrong,
-  },
-  attendanceBtn: {
-    marginTop: spacing.md,
-  },
-  previewHint: {
-    fontSize: typography.sizes.xs,
-    color: colors.textMuted,
-    textAlign: 'center',
-    marginTop: spacing.xs,
-  },
-  stackGap: {
     gap: spacing.sm,
+    marginBottom: spacing.sm,
   },
-  taskCard: {
-    backgroundColor: colors.surface,
+  iconWrap: {
+    width: 44,
+    height: 44,
     borderRadius: radius.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.card,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  taskHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: spacing.xs,
-  },
-  taskTitle: {
+  noticeHeadText: {
     flex: 1,
+    gap: 4,
+  },
+  noticeTitle: {
     fontSize: typography.sizes.base,
     fontWeight: typography.weights.bold,
     color: colors.textPrimary,
   },
-  taskMetaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    marginTop: spacing.xs + 2,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  metaText: {
-    fontSize: typography.sizes.xs,
-    color: colors.textSecondary,
-  },
-  taskProgress: {
-    marginTop: spacing.sm,
-  },
-  announcementCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.secondary,
-    ...shadows.card,
-  },
-  announcementTop: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-  },
-  announcementIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.sm,
-    backgroundColor: colors.secondarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  announcementBody: {
-    flex: 1,
-  },
-  announcementTitle: {
-    fontSize: typography.sizes.md,
-    fontWeight: typography.weights.bold,
-    color: colors.textPrimary,
-  },
-  announcementDetail: {
+  noticeBody: {
     fontSize: typography.sizes.sm,
     color: colors.textSecondary,
-    lineHeight: typography.lineHeights.sm,
-    marginTop: 3,
+    lineHeight: typography.lineHeights.md,
   },
-  announcementMeta: {
-    fontSize: typography.sizes.xs,
-    color: colors.textMuted,
-    marginTop: 5,
+  siteInfoChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: spacing.sm + 2,
+    backgroundColor: colors.surfaceTint,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+    borderRadius: radius.sm,
+  },
+  siteInfoText: {
+    flex: 1,
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.semibold,
+    color: colors.textAccent,
+  },
+  stackGap: {
+    gap: spacing.sm,
   },
 });

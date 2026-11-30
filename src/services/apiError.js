@@ -9,6 +9,7 @@ export const API_ERROR_TYPES = Object.freeze({
   AUTH_ERROR: 'AUTH_ERROR',
   INVALID_SESSION: 'INVALID_SESSION',
   FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
   RATE_LIMITED: 'RATE_LIMITED',
   NETWORK_ERROR: 'NETWORK_ERROR',
   TIMEOUT_ERROR: 'TIMEOUT_ERROR',
@@ -105,12 +106,21 @@ export function classifyApiError(error, context = 'general') {
     };
   }
 
-  if (status === 404 && context === 'session') {
+  if (status === 404) {
+    if (context === 'session') {
+      return {
+        isClassifiedApiError: true,
+        type: API_ERROR_TYPES.INVALID_SESSION,
+        status,
+        message: 'Your account session is no longer active. Please sign in again.',
+      };
+    }
+
     return {
       isClassifiedApiError: true,
-      type: API_ERROR_TYPES.INVALID_SESSION,
+      type: API_ERROR_TYPES.NOT_FOUND,
       status,
-      message: 'Your account session is no longer active. Please sign in again.',
+      message: serverMsg || 'The requested record was not found.',
     };
   }
 

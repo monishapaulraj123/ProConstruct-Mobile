@@ -14,6 +14,25 @@ export default function ProjectCard({
 }) {
   if (!project) return null;
 
+  const locationLine = [project.location, project.district || project.city, project.state]
+    .filter(Boolean)
+    .join(', ');
+
+  const subtitleCode = [project.code, project.constructionType]
+    .filter(Boolean)
+    .join(' · ');
+
+  const secondaryPerson = project.clientName
+    ? `Client: ${project.clientName}`
+    : project.supervisorName
+    ? `Sup: ${project.supervisorName}`
+    : '';
+
+  const areaDisplay =
+    project.totalArea !== null && project.totalArea !== undefined
+      ? `${project.totalArea}${project.unit ? ` ${project.unit}` : ''}`
+      : '—';
+
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -23,30 +42,42 @@ export default function ProjectCard({
     >
       <View style={styles.headerRow}>
         <View style={styles.titleWrap}>
-          <Text style={styles.code}>
-            {project.code} · {project.constructionType}
-          </Text>
+          {subtitleCode ? (
+            <Text style={styles.code} numberOfLines={1}>
+              {subtitleCode}
+            </Text>
+          ) : null}
           <Text style={styles.title} numberOfLines={1}>
             {project.name}
           </Text>
         </View>
-        <StatusBadge status={project.status} />
+        {project.status ? <StatusBadge status={project.status} /> : null}
       </View>
 
-      <View style={styles.metaGrid}>
-        <View style={styles.metaItem}>
-          <Ionicons name="location-outline" size={14} color={colors.primary} />
-          <Text style={styles.metaText} numberOfLines={1}>
-            {project.location}, {project.city}
-          </Text>
+      {(locationLine || secondaryPerson) ? (
+        <View style={styles.metaGrid}>
+          {locationLine ? (
+            <View style={styles.metaItem}>
+              <Ionicons name="location-outline" size={14} color={colors.primary} />
+              <Text style={styles.metaText} numberOfLines={1}>
+                {locationLine}
+              </Text>
+            </View>
+          ) : null}
+          {secondaryPerson ? (
+            <View style={styles.metaItem}>
+              <Ionicons
+                name="person-outline"
+                size={14}
+                color={colors.secondaryDark}
+              />
+              <Text style={styles.metaText} numberOfLines={1}>
+                {secondaryPerson}
+              </Text>
+            </View>
+          ) : null}
         </View>
-        <View style={styles.metaItem}>
-          <Ionicons name="person-outline" size={14} color={colors.secondaryDark} />
-          <Text style={styles.metaText} numberOfLines={1}>
-            Sup: {project.supervisorName}
-          </Text>
-        </View>
-      </View>
+      ) : null}
 
       {project.currentStage ? (
         <View style={styles.stageChip}>
@@ -57,11 +88,13 @@ export default function ProjectCard({
         </View>
       ) : null}
 
-      <ProgressIndicator
-        value={project.progress}
-        label="Completion"
-        style={styles.progress}
-      />
+      {project.progress !== null && project.progress !== undefined ? (
+        <ProgressIndicator
+          value={project.progress}
+          label="Completion"
+          style={styles.progress}
+        />
+      ) : null}
 
       {!compact ? (
         <View style={styles.footerRow}>
@@ -72,8 +105,8 @@ export default function ProjectCard({
             </Text>
           </View>
           <View style={styles.footerCenter}>
-            <Text style={styles.footerLabel}>Crew</Text>
-            <Text style={styles.footerValue}>{project.workersAssigned} Workers</Text>
+            <Text style={styles.footerLabel}>Area</Text>
+            <Text style={styles.footerValue}>{areaDisplay}</Text>
           </View>
           <View style={styles.footerRight}>
             <Text style={styles.footerLabel}>Target Date</Text>

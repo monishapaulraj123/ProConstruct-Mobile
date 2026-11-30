@@ -1,12 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
   FlatList,
   TouchableOpacity,
   ScrollView,
+  ActivityIndicator,
   StyleSheet,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing, typography } from '../../theme';
 import {
   ScreenContainer,
@@ -15,34 +17,161 @@ import {
   ProjectCard,
   EmptyState,
 } from '../../components';
-import { MOCK_PROJECTS, MOCK_NOTIFICATIONS } from '../../data';
+import { projectService } from '../../services';
 import { useAuth } from '../../context/AuthContext';
+import { SUPPORTED_ROLES } from '../../utils/roleUtils';
 
-const STATUS_FILTERS = ['All', 'In Progress', 'Near Completion', 'Planning', 'Completed'];
+// Backend GET /api/projects supports `status` on the boolean/tinyint `p.status` column (1 = Active, 0 = Inactive)
+const RECORD_STATUS_FILTERS = [
+  { key: 'all', label: 'All Projects', paramValue: '' },
+  { key: 'active', label: 'Active', paramValue: '1' },
+  { key: 'inactive', label: 'Inactive', paramValue: '0' },
+];
 
 export default function ProjectsListScreen({ navigation }) {
   const { role } = useAuth();
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const isAdmin = role === SUPPORTED_ROLES.ADMIN;
 
-  const unreadCount = (MOCK_NOTIFICATIONS[role] || []).filter(
-    (n) => n.unread
-  ).length;
+  const [projects, setProjects] = useState([]);
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
 
-  const filteredProjects = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return MOCK_PROJECTS.filter((p) => {
-      const matchesStatus =
-        statusFilter === 'All' || p.status === statusFilter;
-      const matchesQuery =
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        p.code.toLowerCase().includes(q) ||
-        p.city.toLowerCase().includes(q) ||
-        p.location.toLowerCase().includes(q);
-      return matchesStatus && matchesQuery;
-    });
-  }, [search, statusFilter]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  const requestSeqRef = useRef(0);
+
+  // Debounce backend search requests to avoid firing on every keystroke
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const fetchProjects = useCallback(
+    async ({
+      searchTerm = debouncedSearch,
+      filterKey = statusFilter,
+      isRefresh = false,
+      shouldCommit = () => true,
+    } = {}) => {
+      if (!isAdmin) {
+        if (shouldCommit()) {
+          setProjects([]);
+          setLoading(false);
+          setRefreshing(false);
+        }
+        return;
+      }
+
+      const seq = ++requestSeqRef.current;
+      const selectedFilter = RECORD_STATUS_FILTERS.find(
+        (f) => f.key === filterKey
+      );
+
+      if (isRefresh && shouldCommit()) {
+        setRefreshing(true);
+      }
+
+      try {
+        const items = await projectService.getProjects({
+          search: searchTerm,
+          status: selectedFilter?.paramValue || '',
+        });
+
+        if (!shouldCommit() || seq !== requestSeqRef.current) return;
+        setProjects(items);
+        setErrorMessage('');
+      } catch (error) {
+        if (!shouldCommit() || seq !== requestSeqRef.current) return;
+        setErrorMessage(
+          error?.message || 'Unable to load projects from the server.'
+        );
+      } finally {
+        if (shouldCommit() && seq === requestSeqRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [isAdmin, debouncedSearch, statusFilter]
+  );
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      fetchProjects({
+        searchTerm: debouncedSearch,
+        filterKey: statusFilter,
+        shouldCommit: () => active,
+      });
+    }, 0);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [fetchProjects, debouncedSearch, statusFilter]);
+
+  const handleSelectFilter = (filterKey) => {
+    if (filterKey === statusFilter) return;
+    setLoading(true);
+    setStatusFilter(filterKey);
+  };
+
+  const handleSearchChange = (text) => {
+    setSearchInput(text);
+    if (!loading && projects.length === 0) {
+      setErrorMessage('');
+    }
+  };
+
+  const handleClearFilters = () => {
+    setSearchInput('');
+    setDebouncedSearch('');
+    setStatusFilter('all');
+    setLoading(true);
+  };
+
+  const handleSubmitSearch = () => {
+    const trimmed = searchInput.trim();
+    if (trimmed === debouncedSearch) {
+      setLoading(true);
+      fetchProjects({ searchTerm: trimmed, filterKey: statusFilter });
+    } else {
+      setLoading(true);
+      setDebouncedSearch(trimmed);
+    }
+  };
+
+  if (!isAdmin) {
+    return (
+      <ScreenContainer
+        header={
+          <AppHeader
+            title="Projects"
+            subtitle="Role Access Restricted"
+            onNotificationPress={() => navigation.navigate('Notifications')}
+          />
+        }
+      >
+        <EmptyState
+          iconName="lock-closed-outline"
+          title="Role-Specific Project API Required"
+          description="The current backend /api/projects endpoint returns global project records without role-based ownership filtering. Global project data is restricted to Admin accounts."
+          actionLabel="Return to Home"
+          onActionPress={() => navigation.navigate('Home')}
+        />
+      </ScreenContainer>
+    );
+  }
+
+  const hasActiveSearchOrFilter =
+    debouncedSearch.length > 0 || statusFilter !== 'all';
 
   return (
     <ScreenContainer
@@ -50,71 +179,130 @@ export default function ProjectsListScreen({ navigation }) {
       header={
         <AppHeader
           title="Projects"
-          subtitle={`${filteredProjects.length} construction projects (mock data)`}
-          notificationCount={unreadCount}
+          subtitle={
+            loading
+              ? 'Loading projects...'
+              : `${projects.length} project${projects.length === 1 ? '' : 's'}`
+          }
           onNotificationPress={() => navigation.navigate('Notifications')}
         />
       }
     >
       <FlatList
-        data={filteredProjects}
-        keyExtractor={(item) => item.id}
+        data={projects}
+        keyExtractor={(item, index) => String(item.id ?? item.code ?? index)}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshing={refreshing}
+        onRefresh={() => fetchProjects({ isRefresh: true })}
         ListHeaderComponent={
           <View style={styles.filterHeader}>
             <CustomTextInput
-              value={search}
-              onChangeText={setSearch}
-              placeholder="Search by project name, code or city..."
+              value={searchInput}
+              onChangeText={handleSearchChange}
+              onClear={() => {
+                setSearchInput('');
+                setDebouncedSearch('');
+                setLoading(true);
+              }}
+              clearable
+              placeholder="Search by project name, code, client or location..."
               leftIconName="search-outline"
+              returnKeyType="search"
+              onSubmitEditing={handleSubmitSearch}
               style={styles.searchInput}
             />
+
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.chipsRow}
             >
-              {STATUS_FILTERS.map((status) => {
-                const active = statusFilter === status;
+              {RECORD_STATUS_FILTERS.map((filterItem) => {
+                const active = statusFilter === filterItem.key;
                 return (
                   <TouchableOpacity
-                    key={status}
+                    key={filterItem.key}
                     activeOpacity={0.75}
-                    onPress={() => setStatusFilter(status)}
+                    onPress={() => handleSelectFilter(filterItem.key)}
                     style={[styles.chip, active && styles.chipActive]}
                   >
                     <Text
                       style={[styles.chipText, active && styles.chipTextActive]}
                     >
-                      {status}
+                      {filterItem.label}
                     </Text>
                   </TouchableOpacity>
                 );
               })}
             </ScrollView>
+
+            {errorMessage && projects.length > 0 ? (
+              <View style={styles.inlineError}>
+                <Ionicons name="alert-circle" size={16} color={colors.error} />
+                <Text style={styles.inlineErrorText}>{errorMessage}</Text>
+                <TouchableOpacity
+                  onPress={() => fetchProjects({ isRefresh: true })}
+                >
+                  <Text style={styles.retryLink}>Retry</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
           </View>
         }
         renderItem={({ item }) => (
           <ProjectCard
             project={item}
             onPress={() =>
-              navigation.navigate('ProjectDetail', { project: item })
+              navigation.navigate('ProjectDetail', {
+                projectId: item.id,
+              })
             }
           />
         )}
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         ListEmptyComponent={
-          <EmptyState
-            iconName="business-outline"
-            title="No Projects Match"
-            description="Adjust your search query or status filter to view projects."
-            actionLabel="Reset Filters"
-            onActionPress={() => {
-              setSearch('');
-              setStatusFilter('All');
-            }}
-          />
+          loading ? (
+            <View style={styles.loadingBox}>
+              <ActivityIndicator size="large" color={colors.primary} />
+              <Text style={styles.loadingText}>Fetching projects...</Text>
+            </View>
+          ) : errorMessage ? (
+            <EmptyState
+              iconName="alert-circle-outline"
+              title="Failed to Load Projects"
+              description={errorMessage}
+              actionLabel="Retry"
+              onActionPress={() => {
+                setLoading(true);
+                setErrorMessage('');
+                fetchProjects();
+              }}
+            />
+          ) : (
+            <EmptyState
+              iconName="business-outline"
+              title={
+                hasActiveSearchOrFilter
+                  ? 'No Matching Projects'
+                  : 'No Projects Found'
+              }
+              description={
+                hasActiveSearchOrFilter
+                  ? 'No backend project records matched your search or filter.'
+                  : 'No projects have been created on the server yet.'
+              }
+              actionLabel={
+                hasActiveSearchOrFilter ? 'Clear Search & Filters' : 'Refresh'
+              }
+              onActionPress={
+                hasActiveSearchOrFilter
+                  ? handleClearFilters
+                  : () => fetchProjects({ isRefresh: true })
+              }
+            />
+          )
         }
       />
     </ScreenContainer>
@@ -125,6 +313,7 @@ const styles = StyleSheet.create({
   listContent: {
     padding: spacing.md,
     paddingBottom: spacing.xxl,
+    flexGrow: 1,
   },
   filterHeader: {
     marginBottom: spacing.md,
@@ -156,7 +345,39 @@ const styles = StyleSheet.create({
   chipTextActive: {
     color: colors.white,
   },
+  inlineError: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.errorLight,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.errorBright,
+    padding: spacing.xs + 2,
+    marginTop: spacing.sm,
+    gap: spacing.xs,
+  },
+  inlineErrorText: {
+    flex: 1,
+    fontSize: typography.sizes.xs,
+    color: colors.error,
+  },
+  retryLink: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.primaryDark,
+    textDecorationLine: 'underline',
+  },
   separator: {
     height: spacing.sm + 2,
+  },
+  loadingBox: {
+    paddingVertical: spacing.xxl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    marginTop: spacing.sm,
+    fontSize: typography.sizes.sm,
+    color: colors.textMuted,
   },
 });

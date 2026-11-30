@@ -2,6 +2,7 @@ import React from 'react';
 import {
   View,
   ScrollView,
+  RefreshControl,
   ActivityIndicator,
   Text,
   Platform,
@@ -16,6 +17,9 @@ export default function ScreenContainer({
   children,
   scrollable = true,
   loading = false,
+  loadingText = 'Loading ProConstruct view...',
+  refreshing = false,
+  onRefresh,
   error = '',
   onRetry,
   header,
@@ -33,7 +37,7 @@ export default function ScreenContainer({
       {loading ? (
         <View style={styles.centered}>
           <ActivityIndicator size="large" color={colors.primary} />
-          <Text style={styles.loadingText}>Loading ProConstruct view...</Text>
+          <Text style={styles.loadingText}>{loadingText}</Text>
         </View>
       ) : error ? (
         <View style={styles.errorWrap}>
@@ -53,6 +57,16 @@ export default function ScreenContainer({
             Platform.OS === 'web' && styles.webContentConstrain,
             contentContainerStyle,
           ]}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                colors={[colors.primary]}
+                tintColor={colors.primary}
+              />
+            ) : undefined
+          }
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >

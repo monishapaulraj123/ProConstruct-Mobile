@@ -18,6 +18,8 @@ export default function CustomTextInput({
   leftIconName,
   secureTextEntry = false,
   showPasswordToggle = false,
+  clearable = false,
+  onClear,
   error = '',
   helperText = '',
   keyboardType = 'default',
@@ -32,6 +34,7 @@ export default function CustomTextInput({
   const [passwordVisible, setPasswordVisible] = useState(false);
 
   const isSecure = secureTextEntry && !passwordVisible;
+  const showClearBtn = clearable && Boolean(value) && editable;
 
   return (
     <View style={[styles.container, style]}>
@@ -70,6 +73,28 @@ export default function CustomTextInput({
           onBlur={() => setFocused(false)}
           style={styles.input}
         />
+
+        {showClearBtn ? (
+          <TouchableOpacity
+            onPress={() => {
+              if (onClear) {
+                onClear();
+              } else if (onChangeText) {
+                onChangeText('');
+              }
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Clear text"
+            style={styles.toggleBtn}
+          >
+            <Ionicons
+              name="close-circle"
+              size={19}
+              color={colors.textMuted}
+            />
+          </TouchableOpacity>
+        ) : null}
 
         {showPasswordToggle ? (
           <TouchableOpacity
