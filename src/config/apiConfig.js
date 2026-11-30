@@ -32,8 +32,12 @@ export const API_BASE_URL = normalizeBaseUrl(
 
 export const API_TIMEOUT_MS = 15000;
 
+export function isProductionEnvironment() {
+  return API_BASE_URL === PRODUCTION_API_BASE_URL;
+}
+
 export function getApiEnvironmentLabel() {
-  if (API_BASE_URL === PRODUCTION_API_BASE_URL) return 'Production';
+  if (isProductionEnvironment()) return 'Production';
   if (API_BASE_URL.includes('10.0.2.2')) return 'Android Emulator Local';
   if (API_BASE_URL.includes('localhost') || API_BASE_URL.includes('127.0.0.1')) {
     return 'Localhost';

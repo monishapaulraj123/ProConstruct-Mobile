@@ -8,8 +8,9 @@ import {
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing, typography } from '../../theme';
+import { colors, radius, shadows, spacing, typography } from '../../theme';
 import {
   ScreenContainer,
   AppHeader,
@@ -42,6 +43,7 @@ export default function ProjectsListScreen({ navigation }) {
   const [errorMessage, setErrorMessage] = useState('');
 
   const requestSeqRef = useRef(0);
+  const didMountFocusRef = useRef(false);
 
   // Debounce backend search requests to avoid firing on every keystroke
   useEffect(() => {
@@ -117,6 +119,24 @@ export default function ProjectsListScreen({ navigation }) {
     };
   }, [fetchProjects, debouncedSearch, statusFilter]);
 
+  useFocusEffect(
+    useCallback(() => {
+      if (!didMountFocusRef.current) {
+        didMountFocusRef.current = true;
+        return undefined;
+      }
+      let active = true;
+      fetchProjects({
+        searchTerm: debouncedSearch,
+        filterKey: statusFilter,
+        shouldCommit: () => active,
+      });
+      return () => {
+        active = false;
+      };
+    }, [fetchProjects, debouncedSearch, statusFilter])
+  );
+
   const handleSelectFilter = (filterKey) => {
     if (filterKey === statusFilter) return;
     setLoading(true);
@@ -183,6 +203,18 @@ export default function ProjectsListScreen({ navigation }) {
             loading
               ? 'Loading projects...'
               : `${projects.length} project${projects.length === 1 ? '' : 's'}`
+          }
+          rightElement={
+            <TouchableOpacity
+              onPress={() => navigation.navigate('CreateProject')}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Add Project"
+              style={styles.headerAddBtn}
+            >
+              <Ionicons name="add" size={17} color={colors.white} />
+              <Text style={styles.headerAddText}>Add</Text>
+            </TouchableOpacity>
           }
           onNotificationPress={() => navigation.navigate('Notifications')}
         />
@@ -305,6 +337,17 @@ export default function ProjectsListScreen({ navigation }) {
           )
         }
       />
+
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={() => navigation.navigate('CreateProject')}
+        accessibilityRole="button"
+        accessibilityLabel="Add New Project"
+        style={styles.fab}
+      >
+        <Ionicons name="add" size={22} color={colors.secondary} />
+        <Text style={styles.fabText}>Add Project</Text>
+      </TouchableOpacity>
     </ScreenContainer>
   );
 }
@@ -312,8 +355,40 @@ export default function ProjectsListScreen({ navigation }) {
 const styles = StyleSheet.create({
   listContent: {
     padding: spacing.md,
-    paddingBottom: spacing.xxl,
+    paddingBottom: 92,
     flexGrow: 1,
+  },
+  headerAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+  },
+  headerAddText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.white,
+  },
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    bottom: spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
+    ...shadows.elevated,
+  },
+  fabText: {
+    fontSize: typography.sizes.sm,
+    fontWeight: typography.weights.bold,
+    color: colors.white,
   },
   filterHeader: {
     marginBottom: spacing.md,

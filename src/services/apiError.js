@@ -10,6 +10,9 @@ export const API_ERROR_TYPES = Object.freeze({
   INVALID_SESSION: 'INVALID_SESSION',
   FORBIDDEN: 'FORBIDDEN',
   NOT_FOUND: 'NOT_FOUND',
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  CONFLICT: 'CONFLICT',
+  PRODUCTION_WRITE_BLOCKED: 'PRODUCTION_WRITE_BLOCKED',
   RATE_LIMITED: 'RATE_LIMITED',
   NETWORK_ERROR: 'NETWORK_ERROR',
   TIMEOUT_ERROR: 'TIMEOUT_ERROR',
@@ -71,11 +74,30 @@ export function classifyApiError(error, context = 'general') {
   );
 
   if (status === 400) {
+    if (context === 'login') {
+      return {
+        isClassifiedApiError: true,
+        type: API_ERROR_TYPES.AUTH_ERROR,
+        status,
+        message: serverMsg || 'Please provide valid email and password credentials.',
+      };
+    }
+
+    const rawDetails = Array.isArray(error.response.data?.errors)
+      ? error.response.data.errors
+          .map((item) => sanitizeBackendMessage(item))
+          .filter(Boolean)
+      : [];
+
     return {
       isClassifiedApiError: true,
-      type: API_ERROR_TYPES.AUTH_ERROR,
+      type: API_ERROR_TYPES.VALIDATION_ERROR,
       status,
-      message: serverMsg || 'Please provide valid email and password credentials.',
+      message:
+        serverMsg ||
+        rawDetails[0] ||
+        'Please check the submitted fields and correct any validation errors.',
+      details: rawDetails,
     };
   }
 
@@ -121,6 +143,17 @@ export function classifyApiError(error, context = 'general') {
       type: API_ERROR_TYPES.NOT_FOUND,
       status,
       message: serverMsg || 'The requested record was not found.',
+    };
+  }
+
+  if (status === 409) {
+    return {
+      isClassifiedApiError: true,
+      type: API_ERROR_TYPES.CONFLICT,
+      status,
+      message:
+        serverMsg ||
+        'A conflicting record already exists (for example, duplicate project code).',
     };
   }
 

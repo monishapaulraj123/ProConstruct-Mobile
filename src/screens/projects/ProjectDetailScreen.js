@@ -1,5 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  Image,
+  TouchableOpacity,
+  StyleSheet,
+} from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radius, spacing, typography, shadows } from '../../theme';
 import {
@@ -9,6 +16,7 @@ import {
   ProgressIndicator,
   SectionHeader,
   EmptyState,
+  PrimaryButton,
 } from '../../components';
 import { projectService, API_ERROR_TYPES } from '../../services';
 import { useAuth } from '../../context/AuthContext';
@@ -25,6 +33,7 @@ export default function ProjectDetailScreen({ route, navigation }) {
   const [refreshing, setRefreshing] = useState(false);
   const [errorState, setErrorState] = useState({ message: '', notFound: false });
   const [imageFailed, setImageFailed] = useState(false);
+  const didMountFocusRef = useRef(false);
 
   const loadProject = useCallback(
     async ({ isRefresh = false, shouldCommit = () => true } = {}) => {
@@ -92,6 +101,20 @@ export default function ProjectDetailScreen({ route, navigation }) {
       clearTimeout(timer);
     };
   }, [loadProject]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!didMountFocusRef.current) {
+        didMountFocusRef.current = true;
+        return undefined;
+      }
+      let active = true;
+      loadProject({ shouldCommit: () => active });
+      return () => {
+        active = false;
+      };
+    }, [loadProject])
+  );
 
   if (!isAdmin) {
     return (
@@ -165,6 +188,83 @@ export default function ProjectDetailScreen({ route, navigation }) {
         .join(' · ')
     : '';
 
+  const openEditProject = () => {
+    if (!isAdmin || !project?.id) return;
+    navigation.navigate('EditProject', {
+      projectId: project.id,
+      initialProject: project,
+    });
+  };
+
+  const detailSections = project
+    ? [
+        {
+          title: 'Overview & Status',
+          rows: [
+            ['Project Code', project.code || '—'],
+            ['Project Name', project.name || '—'],
+            ['Project Type', project.projectType || '—'],
+            ['Project Status', project.status || '—'],
+            [
+              'Overall Progress',
+              project.progress !== null && project.progress !== undefined
+                ? `${project.progress}%`
+                : '—',
+            ],
+            [
+              'Record State',
+              project.recordActive === null
+                ? '—'
+                : project.recordActive
+                  ? 'Active'
+                  : 'Inactive',
+            ],
+          ],
+        },
+        {
+          title: 'Client & Supervision',
+          rows: [
+            ['Client', project.clientName || 'Not assigned'],
+            ['Site Supervisor', project.supervisorName || 'Not assigned'],
+          ],
+        },
+        {
+          title: 'Construction Type & Stage',
+          rows: [
+            ['Construction Type', project.constructionType || '—'],
+            ['Current Stage', project.currentStage || '—'],
+          ],
+        },
+        {
+          title: 'Location',
+          rows: [
+            ['Site Address', project.location || '—'],
+            ['District', project.district || '—'],
+            ['State', project.state || '—'],
+          ],
+        },
+        {
+          title: 'Budget & Area',
+          rows: [
+            [
+              'Total Area',
+              project.totalArea !== null && project.totalArea !== undefined
+                ? `${project.totalArea}${project.unit ? ` ${project.unit}` : ''}`
+                : '—',
+            ],
+            ['Estimated Budget', formatCurrencyINR(project.estimatedBudget)],
+          ],
+        },
+        {
+          title: 'Timeline',
+          rows: [
+            ['Start Date', formatDate(project.startDate)],
+            ['Expected Completion', formatDate(project.expectedCompletion)],
+          ],
+        },
+      ]
+    : [];
+
   return (
     <ScreenContainer
       loading={loading && !project}
@@ -179,6 +279,20 @@ export default function ProjectDetailScreen({ route, navigation }) {
           subtitle={project?.constructionType || 'Construction Project'}
           showBack
           onBackPress={() => navigation.goBack()}
+          rightElement={
+            isAdmin && project ? (
+              <TouchableOpacity
+                onPress={openEditProject}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Edit Project"
+                style={styles.headerEditBtn}
+              >
+                <Ionicons name="create-outline" size={16} color={colors.primaryDark} />
+                <Text style={styles.headerEditText}>Edit</Text>
+              </TouchableOpacity>
+            ) : null
+          }
         />
       }
     >
@@ -258,46 +372,35 @@ export default function ProjectDetailScreen({ route, navigation }) {
             ) : null}
           </View>
 
-          {/* Specifications, Schedule & Budget */}
-          <View style={styles.section}>
-            <SectionHeader title="Project Specifications & Schedule" />
-            <View style={styles.infoCard}>
-              <View style={styles.kvRow}>
-                <Text style={styles.kLabel}>Construction Type</Text>
-                <Text style={styles.kVal}>
-                  {project.constructionType || '—'}
-                </Text>
-              </View>
-              <View style={styles.kvRow}>
-                <Text style={styles.kLabel}>Current Stage</Text>
-                <Text style={styles.kVal}>{project.currentStage || '—'}</Text>
-              </View>
-              <View style={styles.kvRow}>
-                <Text style={styles.kLabel}>Total Area</Text>
-                <Text style={styles.kVal}>
-                  {project.totalArea !== null && project.totalArea !== undefined
-                    ? `${project.totalArea}${project.unit ? ` ${project.unit}` : ''}`
-                    : '—'}
-                </Text>
-              </View>
-              <View style={styles.kvRow}>
-                <Text style={styles.kLabel}>Estimated Budget</Text>
-                <Text style={styles.kVal}>
-                  {formatCurrencyINR(project.estimatedBudget)}
-                </Text>
-              </View>
-              <View style={styles.kvRow}>
-                <Text style={styles.kLabel}>Start Date</Text>
-                <Text style={styles.kVal}>{formatDate(project.startDate)}</Text>
-              </View>
-              <View style={[styles.kvRow, styles.kvLast]}>
-                <Text style={styles.kLabel}>Expected Completion</Text>
-                <Text style={styles.kVal}>
-                  {formatDate(project.expectedCompletion)}
-                </Text>
+          {detailSections.map((section) => (
+            <View key={section.title} style={styles.section}>
+              <SectionHeader title={section.title} />
+              <View style={styles.infoCard}>
+                {section.rows.map(([label, val], idx) => (
+                  <View
+                    key={label}
+                    style={[
+                      styles.kvRow,
+                      idx === section.rows.length - 1 && styles.kvLast,
+                    ]}
+                  >
+                    <Text style={styles.kLabel}>{label}</Text>
+                    <Text style={styles.kVal}>{val}</Text>
+                  </View>
+                ))}
               </View>
             </View>
-          </View>
+          ))}
+
+          {isAdmin ? (
+            <View style={styles.editActionWrap}>
+              <PrimaryButton
+                title="Edit Project Details"
+                iconName="create-outline"
+                onPress={openEditProject}
+              />
+            </View>
+          ) : null}
         </>
       ) : null}
     </ScreenContainer>
@@ -399,5 +502,23 @@ const styles = StyleSheet.create({
     fontSize: typography.sizes.md,
     fontWeight: typography.weights.bold,
     color: colors.textPrimary,
+  },
+  headerEditBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+  },
+  headerEditText: {
+    fontSize: typography.sizes.xs,
+    fontWeight: typography.weights.bold,
+    color: colors.primaryDark,
+  },
+  editActionWrap: {
+    marginTop: spacing.xl,
+    marginBottom: spacing.lg,
   },
 });

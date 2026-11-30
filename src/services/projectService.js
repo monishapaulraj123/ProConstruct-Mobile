@@ -1,4 +1,5 @@
 import api from './api';
+import { isProductionEnvironment } from '../config/apiConfig';
 import { API_ERROR_TYPES, classifyApiError } from './apiError';
 
 /**
@@ -7,9 +8,55 @@ import { API_ERROR_TYPES, classifyApiError } from './apiError';
  * Connects to Construction-PMS Express endpoints:
  * - GET /api/projects
  * - GET /api/projects/:id
+ * - POST /api/projects (Admin)
+ * - PUT /api/projects/:id (Admin)
  *
  * Normalizes backend records safely without inventing missing fields.
  */
+
+function assertWriteEnvironmentSafe() {
+  const allowOverride =
+    process.env.EXPO_PUBLIC_ALLOW_PRODUCTION_WRITES === 'true';
+
+  if (isProductionEnvironment() && !allowOverride) {
+    throw {
+      isClassifiedApiError: true,
+      type: API_ERROR_TYPES.PRODUCTION_WRITE_BLOCKED,
+      status: null,
+      message:
+        'Project create/edit writes are blocked against the production URL until Stage 5 backend security is deployed. Set EXPO_PUBLIC_API_BASE_URL in .env to your local Stage 5 backend (for example http://10.0.2.2:5000/api or http://<PC_LAN_IP>:5000/api) and restart Expo.',
+    };
+  }
+}
+
+function parseSingleProjectResponse(response, fallbackMessage) {
+  const payload = response?.data;
+
+  if (
+    payload?.success !== true ||
+    !payload?.data ||
+    typeof payload.data !== 'object'
+  ) {
+    throw {
+      isClassifiedApiError: true,
+      type: API_ERROR_TYPES.INVALID_RESPONSE,
+      status: response?.status ?? null,
+      message: fallbackMessage,
+    };
+  }
+
+  const normalized = normalizeProjectRecord(payload.data);
+  if (!normalized) {
+    throw {
+      isClassifiedApiError: true,
+      type: API_ERROR_TYPES.INVALID_RESPONSE,
+      status: response?.status ?? null,
+      message: fallbackMessage,
+    };
+  }
+
+  return normalized;
+}
 
 function toNullableNumber(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -127,34 +174,50 @@ export const projectService = {
 
     try {
       const response = await api.get(`/projects/${encodeURIComponent(String(id))}`);
-      const payload = response?.data;
-
-      if (
-        payload?.success !== true ||
-        !payload?.data ||
-        typeof payload.data !== 'object'
-      ) {
-        throw {
-          isClassifiedApiError: true,
-          type: API_ERROR_TYPES.INVALID_RESPONSE,
-          status: response?.status ?? null,
-          message: 'Received an unexpected response format for project details.',
-        };
-      }
-
-      const normalized = normalizeProjectRecord(payload.data);
-      if (!normalized) {
-        throw {
-          isClassifiedApiError: true,
-          type: API_ERROR_TYPES.NOT_FOUND,
-          status: 404,
-          message: 'Project not found.',
-        };
-      }
-
-      return normalized;
+      return parseSingleProjectResponse(
+        response,
+        'Received an unexpected response format for project details.'
+      );
     } catch (error) {
       throw classifyApiError(error, 'project');
+    }
+  },
+
+  async createProject(projectData) {
+    try {
+      assertWriteEnvironmentSafe();
+      const response = await api.post('/projects', projectData);
+      return parseSingleProjectResponse(
+        response,
+        'Project was created, but the server returned an unexpected response.'
+      );
+    } catch (error) {
+      throw classifyApiError(error, 'project-create');
+    }
+  },
+
+  async updateProject(id, projectData) {
+    if (id === null || id === undefined || String(id).trim() === '') {
+      throw {
+        isClassifiedApiError: true,
+        type: API_ERROR_TYPES.NOT_FOUND,
+        status: 404,
+        message: 'Project identifier is missing.',
+      };
+    }
+
+    try {
+      assertWriteEnvironmentSafe();
+      const response = await api.put(
+        `/projects/${encodeURIComponent(String(id))}`,
+        projectData
+      );
+      return parseSingleProjectResponse(
+        response,
+        'Project was updated, but the server returned an unexpected response.'
+      );
+    } catch (error) {
+      throw classifyApiError(error, 'project-update');
     }
   },
 };
