@@ -6,10 +6,13 @@ import { API_ERROR_TYPES, classifyApiError } from './apiError';
  * ProConstruct Project API Service
  *
  * Connects to Construction-PMS Express endpoints:
- * - GET /api/projects
- * - GET /api/projects/:id
+ * - GET /api/projects (Admin)
+ * - GET /api/projects/:id (Admin)
  * - POST /api/projects (Admin)
  * - PUT /api/projects/:id (Admin)
+ * - GET /api/projects/supervisor/assigned (Supervisor)
+ * - GET /api/projects/supervisor/assigned/:id (Supervisor)
+ * - PATCH /api/projects/supervisor/assigned/:id/progress (Supervisor)
  *
  * Normalizes backend records safely without inventing missing fields.
  */
@@ -113,6 +116,7 @@ export function normalizeProjectRecord(raw) {
     recordActive: statusFlag === null ? null : statusFlag === 1,
     startDate: raw.start_date || null,
     expectedCompletion: raw.expected_completion_date || null,
+    updatedAt: raw.updated_at || null,
     image:
       imageUrl.startsWith('http://') || imageUrl.startsWith('https://')
         ? imageUrl
@@ -218,6 +222,101 @@ export const projectService = {
       );
     } catch (error) {
       throw classifyApiError(error, 'project-update');
+    }
+  },
+
+  async getSupervisorProjects(params = {}) {
+    try {
+      const query = {};
+      if (typeof params.search === 'string' && params.search.trim() !== '') {
+        query.search = params.search.trim();
+      }
+      const response = await api.get('/projects/supervisor/assigned', {
+        params: query,
+      });
+      const payload = response?.data;
+
+      if (payload?.success !== true || !Array.isArray(payload?.data)) {
+        throw {
+          isClassifiedApiError: true,
+          type: API_ERROR_TYPES.INVALID_RESPONSE,
+          status: response?.status ?? null,
+          message:
+            'Received an unexpected response format while loading assigned projects.',
+        };
+      }
+
+      return payload.data.map(normalizeProjectRecord).filter(Boolean);
+    } catch (error) {
+      throw classifyApiError(error, 'projects');
+    }
+  },
+
+  async getSupervisorProjectById(id) {
+    if (id === null || id === undefined || String(id).trim() === '') {
+      throw {
+        isClassifiedApiError: true,
+        type: API_ERROR_TYPES.NOT_FOUND,
+        status: 404,
+        message: 'Project identifier is missing.',
+      };
+    }
+
+    try {
+      const response = await api.get(
+        `/projects/supervisor/assigned/${encodeURIComponent(String(id))}`
+      );
+      return parseSingleProjectResponse(
+        response,
+        'Received an unexpected response format for assigned project details.'
+      );
+    } catch (error) {
+      throw classifyApiError(error, 'project');
+    }
+  },
+
+  async updateSupervisorProjectProgress(id, progressData = {}) {
+    if (id === null || id === undefined || String(id).trim() === '') {
+      throw {
+        isClassifiedApiError: true,
+        type: API_ERROR_TYPES.NOT_FOUND,
+        status: 404,
+        message: 'Project identifier is missing.',
+      };
+    }
+
+    const sanitizedPayload = {};
+    if (
+      progressData.overall_progress_percentage !== undefined &&
+      progressData.overall_progress_percentage !== null &&
+      String(progressData.overall_progress_percentage).trim() !== ''
+    ) {
+      sanitizedPayload.overall_progress_percentage = Math.round(
+        Number(progressData.overall_progress_percentage)
+      );
+    }
+
+    if (
+      progressData.construction_stage_id !== undefined &&
+      progressData.construction_stage_id !== null &&
+      String(progressData.construction_stage_id).trim() !== ''
+    ) {
+      sanitizedPayload.construction_stage_id = Number(
+        progressData.construction_stage_id
+      );
+    }
+
+    try {
+      const response = await api.patch(
+        `/projects/supervisor/assigned/${encodeURIComponent(String(id))}/progress`,
+        sanitizedPayload
+      );
+      return parseSingleProjectResponse(
+        response,
+        'Progress was saved, but the server returned an unexpected response.'
+      );
+    } catch (error) {
+      throw classifyApiError(error, 'project-progress');
     }
   },
 };

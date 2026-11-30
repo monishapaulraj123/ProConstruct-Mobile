@@ -21,23 +21,29 @@ import {
 import { projectService, API_ERROR_TYPES } from '../../services';
 import { useAuth } from '../../context/AuthContext';
 import { SUPPORTED_ROLES } from '../../utils/roleUtils';
-import { formatCurrencyINR, formatDate } from '../../utils/formatters';
+import { formatCurrencyINR, formatDate, formatDateTime } from '../../utils/formatters';
 
 export default function ProjectDetailScreen({ route, navigation }) {
   const { role } = useAuth();
   const isAdmin = role === SUPPORTED_ROLES.ADMIN;
+  const isSupervisor = role === SUPPORTED_ROLES.SUPERVISOR;
+  const canViewProject = isAdmin || isSupervisor;
   const projectId = route?.params?.projectId;
 
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [errorState, setErrorState] = useState({ message: '', notFound: false });
+  const [errorState, setErrorState] = useState({
+    message: '',
+    notFound: false,
+    forbidden: false,
+  });
   const [imageFailed, setImageFailed] = useState(false);
   const didMountFocusRef = useRef(false);
 
   const loadProject = useCallback(
     async ({ isRefresh = false, shouldCommit = () => true } = {}) => {
-      if (!isAdmin) {
+      if (!canViewProject) {
         if (shouldCommit()) {
           setLoading(false);
           setRefreshing(false);
@@ -57,6 +63,7 @@ export default function ProjectDetailScreen({ route, navigation }) {
           setErrorState({
             message: 'No project identifier was provided.',
             notFound: true,
+            forbidden: false,
           });
         }
         return;
@@ -67,18 +74,22 @@ export default function ProjectDetailScreen({ route, navigation }) {
       }
 
       try {
-        const record = await projectService.getProjectById(projectId);
+        const record = isSupervisor
+          ? await projectService.getSupervisorProjectById(projectId)
+          : await projectService.getProjectById(projectId);
         if (!shouldCommit()) return;
         setProject(record);
         setImageFailed(false);
-        setErrorState({ message: '', notFound: false });
+        setErrorState({ message: '', notFound: false, forbidden: false });
       } catch (error) {
         if (!shouldCommit()) return;
         const isNotFound = error?.type === API_ERROR_TYPES.NOT_FOUND;
+        const isForbidden = error?.type === API_ERROR_TYPES.FORBIDDEN;
         setErrorState({
           message:
             error?.message || 'Unable to load project details from server.',
           notFound: isNotFound,
+          forbidden: isForbidden,
         });
       } finally {
         if (shouldCommit()) {
@@ -87,7 +98,7 @@ export default function ProjectDetailScreen({ route, navigation }) {
         }
       }
     },
-    [isAdmin, projectId]
+    [canViewProject, isSupervisor, projectId]
   );
 
   useEffect(() => {
@@ -116,7 +127,7 @@ export default function ProjectDetailScreen({ route, navigation }) {
     }, [loadProject])
   );
 
-  if (!isAdmin) {
+  if (!canViewProject) {
     return (
       <ScreenContainer
         header={
@@ -131,7 +142,7 @@ export default function ProjectDetailScreen({ route, navigation }) {
         <EmptyState
           iconName="lock-closed-outline"
           title="Role-Specific Access Required"
-          description="Global project detail records are restricted to Admin accounts until role-scoped project endpoints are enforced on the backend."
+          description="Project details are restricted to Admin and assigned Site Supervisor accounts."
           actionLabel="Go Back"
           onActionPress={() => navigation.goBack()}
         />
@@ -141,9 +152,35 @@ export default function ProjectDetailScreen({ route, navigation }) {
 
   const handleRetry = () => {
     setLoading(true);
-    setErrorState({ message: '', notFound: false });
+    setErrorState({ message: '', notFound: false, forbidden: false });
     loadProject();
   };
+
+  if (!loading && errorState.forbidden && !project) {
+    return (
+      <ScreenContainer
+        header={
+          <AppHeader
+            title="Project Details"
+            subtitle="Access Restricted"
+            showBack
+            onBackPress={() => navigation.goBack()}
+          />
+        }
+      >
+        <EmptyState
+          iconName="lock-closed-outline"
+          title="Project Not Assigned"
+          description={
+            errorState.message ||
+            'You are not assigned to this project.'
+          }
+          actionLabel="Back to Projects"
+          onActionPress={() => navigation.goBack()}
+        />
+      </ScreenContainer>
+    );
+  }
 
   if (!loading && errorState.notFound && !project) {
     return (
@@ -196,74 +233,147 @@ export default function ProjectDetailScreen({ route, navigation }) {
     });
   };
 
-  const detailSections = project
+  const openUpdateProgress = () => {
+    if (!isSupervisor || !project?.id) return;
+    navigation.navigate('UpdateProjectProgress', {
+      projectId: project.id,
+      initialProject: project,
+    });
+  };
+
+  const supervisorLocationDetails = project
+    ? [project.district, project.state].filter(Boolean).join(', ')
+    : '';
+
+  const supervisorProgressRows = project
     ? [
-        {
-          title: 'Overview & Status',
-          rows: [
-            ['Project Code', project.code || '—'],
-            ['Project Name', project.name || '—'],
-            ['Project Type', project.projectType || '—'],
-            ['Project Status', project.status || '—'],
-            [
-              'Overall Progress',
-              project.progress !== null && project.progress !== undefined
-                ? `${project.progress}%`
-                : '—',
-            ],
-            [
-              'Record State',
-              project.recordActive === null
-                ? '—'
-                : project.recordActive
-                  ? 'Active'
-                  : 'Inactive',
-            ],
-          ],
-        },
-        {
-          title: 'Client & Supervision',
-          rows: [
-            ['Client', project.clientName || 'Not assigned'],
-            ['Site Supervisor', project.supervisorName || 'Not assigned'],
-          ],
-        },
-        {
-          title: 'Construction Type & Stage',
-          rows: [
-            ['Construction Type', project.constructionType || '—'],
-            ['Current Stage', project.currentStage || '—'],
-          ],
-        },
-        {
-          title: 'Location',
-          rows: [
-            ['Site Address', project.location || '—'],
-            ['District', project.district || '—'],
-            ['State', project.state || '—'],
-          ],
-        },
-        {
-          title: 'Budget & Area',
-          rows: [
-            [
-              'Total Area',
-              project.totalArea !== null && project.totalArea !== undefined
-                ? `${project.totalArea}${project.unit ? ` ${project.unit}` : ''}`
-                : '—',
-            ],
-            ['Estimated Budget', formatCurrencyINR(project.estimatedBudget)],
-          ],
-        },
-        {
-          title: 'Timeline',
-          rows: [
-            ['Start Date', formatDate(project.startDate)],
-            ['Expected Completion', formatDate(project.expectedCompletion)],
-          ],
-        },
+        [
+          'Current Progress',
+          project.progress !== null && project.progress !== undefined
+            ? `${project.progress}%`
+            : '—',
+        ],
+        ['Current Stage', project.currentStage || '—'],
+        ...(project.updatedAt
+          ? [['Last Available Update', formatDateTime(project.updatedAt)]]
+          : []),
       ]
     : [];
+
+  const detailSections = !project
+    ? []
+    : isSupervisor
+      ? [
+          {
+            title: 'Project Overview',
+            rows: [
+              ['Project Name', project.name || '—'],
+              ['Project Code', project.code || '—'],
+              ['Current Status', project.status || '—'],
+              [
+                'Progress Percentage',
+                project.progress !== null && project.progress !== undefined
+                  ? `${project.progress}%`
+                  : '—',
+              ],
+            ],
+          },
+          {
+            title: 'Client & Site Information',
+            rows: [
+              ['Client Name', project.clientName || 'Not assigned'],
+              ['Site Address', project.location || '—'],
+              ...(supervisorLocationDetails
+                ? [['Location Details', supervisorLocationDetails]]
+                : []),
+            ],
+          },
+          {
+            title: 'Construction Information',
+            rows: [
+              ['Construction Type', project.constructionType || '—'],
+              ['Current Stage', project.currentStage || '—'],
+              ['Assigned Supervisor', project.supervisorName || 'Assigned to you'],
+            ],
+          },
+          {
+            title: 'Timeline',
+            rows: [
+              ['Start Date', formatDate(project.startDate)],
+              ['Expected Completion', formatDate(project.expectedCompletion)],
+            ],
+          },
+          {
+            title: 'Progress',
+            rows: supervisorProgressRows,
+          },
+        ]
+      : [
+          {
+            title: 'Overview & Status',
+            rows: [
+              ['Project Code', project.code || '—'],
+              ['Project Name', project.name || '—'],
+              ['Project Type', project.projectType || '—'],
+              ['Project Status', project.status || '—'],
+              [
+                'Overall Progress',
+                project.progress !== null && project.progress !== undefined
+                  ? `${project.progress}%`
+                  : '—',
+              ],
+              [
+                'Record State',
+                project.recordActive === null
+                  ? '—'
+                  : project.recordActive
+                    ? 'Active'
+                    : 'Inactive',
+              ],
+            ],
+          },
+          {
+            title: 'Client & Supervision',
+            rows: [
+              ['Client', project.clientName || 'Not assigned'],
+              ['Site Supervisor', project.supervisorName || 'Not assigned'],
+            ],
+          },
+          {
+            title: 'Construction Type & Stage',
+            rows: [
+              ['Construction Type', project.constructionType || '—'],
+              ['Current Stage', project.currentStage || '—'],
+            ],
+          },
+          {
+            title: 'Location',
+            rows: [
+              ['Site Address', project.location || '—'],
+              ['District', project.district || '—'],
+              ['State', project.state || '—'],
+            ],
+          },
+          {
+            title: 'Budget & Area',
+            rows: [
+              [
+                'Total Area',
+                project.totalArea !== null && project.totalArea !== undefined
+                  ? `${project.totalArea}${project.unit ? ` ${project.unit}` : ''}`
+                  : '—',
+              ],
+              ['Estimated Budget', formatCurrencyINR(project.estimatedBudget)],
+            ],
+          },
+          {
+            title: 'Timeline',
+            rows: [
+              ['Start Date', formatDate(project.startDate)],
+              ['Expected Completion', formatDate(project.expectedCompletion)],
+            ],
+          },
+        ];
 
   return (
     <ScreenContainer
@@ -290,6 +400,17 @@ export default function ProjectDetailScreen({ route, navigation }) {
               >
                 <Ionicons name="create-outline" size={16} color={colors.primaryDark} />
                 <Text style={styles.headerEditText}>Edit</Text>
+              </TouchableOpacity>
+            ) : isSupervisor && project ? (
+              <TouchableOpacity
+                onPress={openUpdateProgress}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Update Progress"
+                style={styles.headerEditBtn}
+              >
+                <Ionicons name="trending-up-outline" size={16} color={colors.primaryDark} />
+                <Text style={styles.headerEditText}>Update</Text>
               </TouchableOpacity>
             ) : null
           }
@@ -398,6 +519,14 @@ export default function ProjectDetailScreen({ route, navigation }) {
                 title="Edit Project Details"
                 iconName="create-outline"
                 onPress={openEditProject}
+              />
+            </View>
+          ) : isSupervisor ? (
+            <View style={styles.editActionWrap}>
+              <PrimaryButton
+                title="Update Site Progress"
+                iconName="trending-up-outline"
+                onPress={openUpdateProgress}
               />
             </View>
           ) : null}

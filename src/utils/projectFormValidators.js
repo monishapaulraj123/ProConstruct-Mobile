@@ -221,3 +221,49 @@ export function buildProjectPayload(values = {}, { mode = 'create' } = {}) {
 
   return payload;
 }
+
+export function validateSupervisorProgressForm(values = {}) {
+  const errors = {};
+
+  const progressRaw = trimString(values.overall_progress_percentage);
+  if (progressRaw === '') {
+    errors.overall_progress_percentage = 'Progress percentage is required.';
+  } else if (!/^\d+$/.test(progressRaw)) {
+    errors.overall_progress_percentage =
+      'Progress must be a whole number between 0 and 100.';
+  } else {
+    const progressNum = Number(progressRaw);
+    if (!Number.isInteger(progressNum) || progressNum < 0 || progressNum > 100) {
+      errors.overall_progress_percentage =
+        'Progress must be a whole number between 0 and 100.';
+    }
+  }
+
+  const stageVal = values.construction_stage_id;
+  if (stageVal !== null && stageVal !== undefined && stageVal !== '') {
+    const stageId = parsePositiveId(stageVal);
+    if (!stageId) {
+      errors.construction_stage_id = 'Please select a valid construction stage.';
+    }
+  }
+
+  return {
+    isValid: Object.keys(errors).length === 0,
+    errors,
+  };
+}
+
+export function buildSupervisorProgressPayload(values = {}) {
+  const progressRaw = trimString(values.overall_progress_percentage);
+  const stageId = parsePositiveId(values.construction_stage_id);
+
+  const payload = {
+    overall_progress_percentage: Number(progressRaw),
+  };
+
+  if (stageId) {
+    payload.construction_stage_id = stageId;
+  }
+
+  return payload;
+}

@@ -10,6 +10,7 @@ export default function ProjectCard({
   project,
   onPress,
   compact = false,
+  hideFinancials = false,
   style,
 }) {
   if (!project) return null;
@@ -98,12 +99,21 @@ export default function ProjectCard({
 
       {!compact ? (
         <View style={styles.footerRow}>
-          <View>
-            <Text style={styles.footerLabel}>Est. Budget</Text>
-            <Text style={styles.footerValue}>
-              {formatShortINR(project.estimatedBudget)}
-            </Text>
-          </View>
+          {!hideFinancials ? (
+            <View>
+              <Text style={styles.footerLabel}>Est. Budget</Text>
+              <Text style={styles.footerValue}>
+                {formatShortINR(project.estimatedBudget)}
+              </Text>
+            </View>
+          ) : (
+            <View>
+              <Text style={styles.footerLabel}>Start Date</Text>
+              <Text style={styles.footerValue}>
+                {formatDate(project.startDate)}
+              </Text>
+            </View>
+          )}
           <View style={styles.footerCenter}>
             <Text style={styles.footerLabel}>Area</Text>
             <Text style={styles.footerValue}>{areaDisplay}</Text>

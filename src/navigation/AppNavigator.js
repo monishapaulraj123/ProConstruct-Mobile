@@ -10,6 +10,7 @@ import RoleTabNavigator from './RoleTabNavigator';
 import ProjectDetailScreen from '../screens/projects/ProjectDetailScreen';
 import CreateProjectScreen from '../screens/projects/CreateProjectScreen';
 import EditProjectScreen from '../screens/projects/EditProjectScreen';
+import UpdateProjectProgressScreen from '../screens/projects/UpdateProjectProgressScreen';
 import NotificationsScreen from '../screens/common/NotificationsScreen';
 import { SUPPORTED_ROLES } from '../utils/roleUtils';
 
@@ -18,6 +19,7 @@ const Stack = createNativeStackNavigator();
 export default function AppNavigator() {
   const { isInitializing, isAuthenticated, isRoleSupported, role } = useAuth();
   const isAdmin = role === SUPPORTED_ROLES.ADMIN;
+  const isSupervisor = role === SUPPORTED_ROLES.SUPERVISOR;
 
   if (isInitializing) {
     return <SplashScreen statusText="Verifying your session..." />;
@@ -48,6 +50,12 @@ export default function AppNavigator() {
                   component={EditProjectScreen}
                 />
               </>
+            ) : null}
+            {isSupervisor ? (
+              <Stack.Screen
+                name="UpdateProjectProgress"
+                component={UpdateProjectProgressScreen}
+              />
             ) : null}
             <Stack.Screen name="Notifications" component={NotificationsScreen} />
           </>

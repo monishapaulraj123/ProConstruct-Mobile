@@ -1,22 +1,131 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { colors, radius, spacing, typography, shadows } from '../../theme';
+import { colors, radius, spacing, typography } from '../../theme';
 import {
   ScreenContainer,
   WelcomeHeader,
+  DashboardStatCard,
   SectionHeader,
+  ProjectCard,
   QuickActionButton,
-  StatusBadge,
+  EmptyState,
+  SecondaryButton,
 } from '../../components';
 import { useAuth } from '../../context/AuthContext';
-import { getRoleDisplayLabel } from '../../utils/roleUtils';
+import { getRoleDisplayLabel, SUPPORTED_ROLES } from '../../utils/roleUtils';
+import { projectService } from '../../services';
 
 export default function SupervisorDashboardScreen({ navigation }) {
   const { user, role } = useAuth();
+  const isSupervisor = role === SUPPORTED_ROLES.SUPERVISOR;
+
+  const [assignedProjects, setAssignedProjects] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  const inFlightRef = useRef(false);
+  const didMountFocusRef = useRef(false);
+
+  const loadAssignedProjects = useCallback(
+    async ({ isRefresh = false, shouldCommit = () => true } = {}) => {
+      if (!isSupervisor) {
+        if (shouldCommit()) {
+          setAssignedProjects([]);
+          setLoading(false);
+          setRefreshing(false);
+        }
+        return;
+      }
+
+      if (inFlightRef.current) return;
+      inFlightRef.current = true;
+
+      if (isRefresh && shouldCommit()) {
+        setRefreshing(true);
+      }
+
+      try {
+        const items = await projectService.getSupervisorProjects();
+        if (!shouldCommit()) return;
+        setAssignedProjects(items);
+        setErrorMessage('');
+      } catch (error) {
+        if (!shouldCommit()) return;
+        setErrorMessage(
+          error?.message || 'Unable to load your assigned projects.'
+        );
+      } finally {
+        inFlightRef.current = false;
+        if (shouldCommit()) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [isSupervisor]
+  );
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      loadAssignedProjects({ shouldCommit: () => active });
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [loadAssignedProjects]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!didMountFocusRef.current) {
+        didMountFocusRef.current = true;
+        return undefined;
+      }
+      let active = true;
+      loadAssignedProjects({ shouldCommit: () => active });
+      return () => {
+        active = false;
+      };
+    }, [loadAssignedProjects])
+  );
+
+  const handleRetry = () => {
+    setLoading(true);
+    setErrorMessage('');
+    loadAssignedProjects();
+  };
+
+  const handleRefresh = () => {
+    loadAssignedProjects({ isRefresh: true });
+  };
+
+  const activeCount = assignedProjects.filter(
+    (p) => String(p.status || '').toLowerCase() !== 'completed'
+  ).length;
+
+  const avgProgress =
+    assignedProjects.length > 0
+      ? Math.round(
+          assignedProjects.reduce((acc, p) => acc + (Number(p.progress) || 0), 0) /
+            assignedProjects.length
+        )
+      : null;
+
+  const previewProjects = assignedProjects.slice(0, 3);
 
   return (
-    <ScreenContainer>
+    <ScreenContainer
+      loading={loading && assignedProjects.length === 0 && !errorMessage}
+      loadingText="Loading Supervisor workspace..."
+      error={assignedProjects.length === 0 && errorMessage ? errorMessage : ''}
+      onRetry={handleRetry}
+      refreshing={refreshing}
+      onRefresh={handleRefresh}
+    >
       <WelcomeHeader
         greeting="Site Operations,"
         userName={user?.name || 'Site Supervisor'}
@@ -29,49 +138,87 @@ export default function SupervisorDashboardScreen({ navigation }) {
         onProfilePress={() => navigation.navigate('Profile')}
       />
 
-      {/* Honest Role-Scoped API Availability Notice */}
+      {assignedProjects.length > 0 && errorMessage ? (
+        <View style={styles.refreshErrorBanner}>
+          <Ionicons name="alert-circle" size={18} color={colors.error} />
+          <Text style={styles.refreshErrorText}>{errorMessage}</Text>
+          <TouchableOpacity onPress={handleRefresh} hitSlop={6}>
+            <Text style={styles.refreshRetryText}>Retry</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* Assigned Projects KPI Summary */}
       <View style={styles.section}>
         <SectionHeader
-          title="Site Operations & Assigned Projects"
-          subtitle="Role-scoped API integration status"
+          title="My Site Workspace"
+          subtitle="Live assigned project summary"
+          actionLabel="Refresh"
+          onActionPress={handleRefresh}
         />
-        <View style={styles.noticeCard}>
-          <View style={styles.noticeTop}>
-            <View style={styles.iconWrap}>
-              <Ionicons
-                name="shield-checkmark-outline"
-                size={22}
-                color={colors.primary}
-              />
-            </View>
-            <View style={styles.noticeHeadText}>
-              <Text style={styles.noticeTitle}>
-                Supervisor Endpoints Not Connected in Stage 3
-              </Text>
-              <StatusBadge label="Role Safeguard Active" tone="gold" />
-            </View>
-          </View>
 
-          <Text style={styles.noticeBody}>
-            Stage 3 integrates global Admin statistics and projects. Because the
-            current backend /api/projects and /api/dashboard/stats endpoints do
-            not filter or enforce ownership by supervisor ID, global records are
-            not shown here as your assigned sites.
-          </Text>
-
-          {user?.assigned_site_name ? (
-            <View style={styles.siteInfoChip}>
-              <Ionicons
-                name="location-outline"
-                size={15}
-                color={colors.primaryDark}
-              />
-              <Text style={styles.siteInfoText}>
-                Assigned Site (from profile): {user.assigned_site_name}
-              </Text>
-            </View>
-          ) : null}
+        <View style={styles.gridRow}>
+          <DashboardStatCard
+            label="Assigned Projects"
+            value={String(assignedProjects.length)}
+            subtitle={`${activeCount} Active`}
+            iconName="business-outline"
+            tone="primary"
+            style={styles.gridItem}
+            onPress={() => navigation.navigate('Projects')}
+          />
+          <DashboardStatCard
+            label="Avg. Progress"
+            value={avgProgress !== null ? `${avgProgress}%` : '—'}
+            subtitle="Across Assigned"
+            iconName="trending-up-outline"
+            tone="gold"
+            style={styles.gridItem}
+            onPress={() => navigation.navigate('Projects')}
+          />
         </View>
+      </View>
+
+      {/* Assigned Projects Preview */}
+      <View style={styles.section}>
+        <SectionHeader
+          title="Assigned Projects"
+          subtitle="Tap a project to view details or update site progress"
+          actionLabel="View All"
+          onActionPress={() => navigation.navigate('Projects')}
+        />
+
+        {previewProjects.length === 0 ? (
+          <EmptyState
+            iconName="business-outline"
+            title="No Assigned Projects"
+            description="No construction projects are currently assigned to your Supervisor account."
+            actionLabel="Refresh"
+            onActionPress={handleRefresh}
+          />
+        ) : (
+          <View style={styles.stackGap}>
+            {previewProjects.map((project) => (
+              <ProjectCard
+                key={String(project.id ?? project.code)}
+                project={project}
+                hideFinancials
+                onPress={() =>
+                  navigation.navigate('ProjectDetail', {
+                    projectId: project.id,
+                  })
+                }
+              />
+            ))}
+            {assignedProjects.length > 3 ? (
+              <SecondaryButton
+                title={`View All ${assignedProjects.length} Assigned Projects`}
+                iconName="arrow-forward-outline"
+                onPress={() => navigation.navigate('Projects')}
+              />
+            ) : null}
+          </View>
+        )}
       </View>
 
       {/* Supervisor Navigation Shortcuts */}
@@ -79,21 +226,21 @@ export default function SupervisorDashboardScreen({ navigation }) {
         <SectionHeader title="Supervisor Modules" />
         <View style={styles.stackGap}>
           <QuickActionButton
-            title="Site Operations"
-            subtitle="Stage 4+ site logs and progress tracking"
-            iconName="construct-outline"
-            onPress={() => navigation.navigate('Site')}
+            title="Assigned Projects & Progress"
+            subtitle="Inspect site specs and update completion progress"
+            iconName="business-outline"
+            onPress={() => navigation.navigate('Projects')}
           />
           <QuickActionButton
             title="Site Attendance"
-            subtitle="Stage 4+ crew check-ins and attendance review"
+            subtitle="Stage 8+ crew check-ins and attendance review"
             iconName="calendar-outline"
             tone="gold"
             onPress={() => navigation.navigate('Attendance')}
           />
           <QuickActionButton
             title="Site Materials"
-            subtitle="Stage 4+ site requisitions and stock"
+            subtitle="Stage 8+ site requisitions and stock"
             iconName="cube-outline"
             onPress={() => navigation.navigate('Materials')}
           />
@@ -107,57 +254,35 @@ const styles = StyleSheet.create({
   section: {
     marginTop: spacing.lg,
   },
-  noticeCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    padding: spacing.md,
+  refreshErrorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.errorLight,
     borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.card,
-  },
-  noticeTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  iconWrap: {
-    width: 44,
-    height: 44,
+    borderColor: colors.errorBright,
     borderRadius: radius.md,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: spacing.sm,
+    marginTop: spacing.md,
+    gap: spacing.xs,
   },
-  noticeHeadText: {
+  refreshErrorText: {
     flex: 1,
-    gap: 4,
+    fontSize: typography.sizes.xs,
+    color: colors.error,
+    fontWeight: typography.weights.medium,
   },
-  noticeTitle: {
-    fontSize: typography.sizes.base,
+  refreshRetryText: {
+    fontSize: typography.sizes.xs,
     fontWeight: typography.weights.bold,
-    color: colors.textPrimary,
+    color: colors.primaryDark,
+    textDecorationLine: 'underline',
   },
-  noticeBody: {
-    fontSize: typography.sizes.sm,
-    color: colors.textSecondary,
-    lineHeight: typography.lineHeights.md,
-  },
-  siteInfoChip: {
+  gridRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: spacing.sm + 2,
-    backgroundColor: colors.surfaceTint,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 8,
-    borderRadius: radius.sm,
+    gap: spacing.sm,
   },
-  siteInfoText: {
+  gridItem: {
     flex: 1,
-    fontSize: typography.sizes.sm,
-    fontWeight: typography.weights.semibold,
-    color: colors.textAccent,
   },
   stackGap: {
     gap: spacing.sm,

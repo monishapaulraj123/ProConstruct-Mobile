@@ -32,6 +32,8 @@ const RECORD_STATUS_FILTERS = [
 export default function ProjectsListScreen({ navigation }) {
   const { role } = useAuth();
   const isAdmin = role === SUPPORTED_ROLES.ADMIN;
+  const isSupervisor = role === SUPPORTED_ROLES.SUPERVISOR;
+  const canViewProjects = isAdmin || isSupervisor;
 
   const [projects, setProjects] = useState([]);
   const [searchInput, setSearchInput] = useState('');
@@ -61,7 +63,7 @@ export default function ProjectsListScreen({ navigation }) {
       isRefresh = false,
       shouldCommit = () => true,
     } = {}) => {
-      if (!isAdmin) {
+      if (!canViewProjects) {
         if (shouldCommit()) {
           setProjects([]);
           setLoading(false);
@@ -80,10 +82,14 @@ export default function ProjectsListScreen({ navigation }) {
       }
 
       try {
-        const items = await projectService.getProjects({
-          search: searchTerm,
-          status: selectedFilter?.paramValue || '',
-        });
+        const items = isSupervisor
+          ? await projectService.getSupervisorProjects({
+              search: searchTerm,
+            })
+          : await projectService.getProjects({
+              search: searchTerm,
+              status: selectedFilter?.paramValue || '',
+            });
 
         if (!shouldCommit() || seq !== requestSeqRef.current) return;
         setProjects(items);
@@ -91,7 +97,10 @@ export default function ProjectsListScreen({ navigation }) {
       } catch (error) {
         if (!shouldCommit() || seq !== requestSeqRef.current) return;
         setErrorMessage(
-          error?.message || 'Unable to load projects from the server.'
+          error?.message ||
+            (isSupervisor
+              ? 'Unable to load your assigned projects from the server.'
+              : 'Unable to load projects from the server.')
         );
       } finally {
         if (shouldCommit() && seq === requestSeqRef.current) {
@@ -100,7 +109,7 @@ export default function ProjectsListScreen({ navigation }) {
         }
       }
     },
-    [isAdmin, debouncedSearch, statusFilter]
+    [canViewProjects, isSupervisor, debouncedSearch, statusFilter]
   );
 
   useEffect(() => {
@@ -168,7 +177,7 @@ export default function ProjectsListScreen({ navigation }) {
     }
   };
 
-  if (!isAdmin) {
+  if (!canViewProjects) {
     return (
       <ScreenContainer
         header={
@@ -182,7 +191,7 @@ export default function ProjectsListScreen({ navigation }) {
         <EmptyState
           iconName="lock-closed-outline"
           title="Role-Specific Project API Required"
-          description="The current backend /api/projects endpoint returns global project records without role-based ownership filtering. Global project data is restricted to Admin accounts."
+          description="Project workspace access is restricted to Admin and assigned Site Supervisor accounts."
           actionLabel="Return to Home"
           onActionPress={() => navigation.navigate('Home')}
         />
@@ -191,30 +200,36 @@ export default function ProjectsListScreen({ navigation }) {
   }
 
   const hasActiveSearchOrFilter =
-    debouncedSearch.length > 0 || statusFilter !== 'all';
+    debouncedSearch.length > 0 || (isAdmin && statusFilter !== 'all');
 
   return (
     <ScreenContainer
       scrollable={false}
       header={
         <AppHeader
-          title="Projects"
+          title={isSupervisor ? 'Assigned Projects' : 'Projects'}
           subtitle={
             loading
-              ? 'Loading projects...'
-              : `${projects.length} project${projects.length === 1 ? '' : 's'}`
+              ? isSupervisor
+                ? 'Loading assigned projects...'
+                : 'Loading projects...'
+              : isSupervisor
+                ? `${projects.length} assigned project${projects.length === 1 ? '' : 's'}`
+                : `${projects.length} project${projects.length === 1 ? '' : 's'}`
           }
           rightElement={
-            <TouchableOpacity
-              onPress={() => navigation.navigate('CreateProject')}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Add Project"
-              style={styles.headerAddBtn}
-            >
-              <Ionicons name="add" size={17} color={colors.white} />
-              <Text style={styles.headerAddText}>Add</Text>
-            </TouchableOpacity>
+            isAdmin ? (
+              <TouchableOpacity
+                onPress={() => navigation.navigate('CreateProject')}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityLabel="Add Project"
+                style={styles.headerAddBtn}
+              >
+                <Ionicons name="add" size={17} color={colors.white} />
+                <Text style={styles.headerAddText}>Add</Text>
+              </TouchableOpacity>
+            ) : null
           }
           onNotificationPress={() => navigation.navigate('Notifications')}
         />
@@ -223,7 +238,10 @@ export default function ProjectsListScreen({ navigation }) {
       <FlatList
         data={projects}
         keyExtractor={(item, index) => String(item.id ?? item.code ?? index)}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          isSupervisor && styles.supervisorListContent,
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         refreshing={refreshing}
@@ -239,36 +257,42 @@ export default function ProjectsListScreen({ navigation }) {
                 setLoading(true);
               }}
               clearable
-              placeholder="Search by project name, code, client or location..."
+              placeholder={
+                isSupervisor
+                  ? 'Search assigned projects by name or code...'
+                  : 'Search by project name, code, client or location...'
+              }
               leftIconName="search-outline"
               returnKeyType="search"
               onSubmitEditing={handleSubmitSearch}
               style={styles.searchInput}
             />
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipsRow}
-            >
-              {RECORD_STATUS_FILTERS.map((filterItem) => {
-                const active = statusFilter === filterItem.key;
-                return (
-                  <TouchableOpacity
-                    key={filterItem.key}
-                    activeOpacity={0.75}
-                    onPress={() => handleSelectFilter(filterItem.key)}
-                    style={[styles.chip, active && styles.chipActive]}
-                  >
-                    <Text
-                      style={[styles.chipText, active && styles.chipTextActive]}
+            {isAdmin ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chipsRow}
+              >
+                {RECORD_STATUS_FILTERS.map((filterItem) => {
+                  const active = statusFilter === filterItem.key;
+                  return (
+                    <TouchableOpacity
+                      key={filterItem.key}
+                      activeOpacity={0.75}
+                      onPress={() => handleSelectFilter(filterItem.key)}
+                      style={[styles.chip, active && styles.chipActive]}
                     >
-                      {filterItem.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+                      <Text
+                        style={[styles.chipText, active && styles.chipTextActive]}
+                      >
+                        {filterItem.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            ) : null}
 
             {errorMessage && projects.length > 0 ? (
               <View style={styles.inlineError}>
@@ -286,6 +310,7 @@ export default function ProjectsListScreen({ navigation }) {
         renderItem={({ item }) => (
           <ProjectCard
             project={item}
+            hideFinancials={isSupervisor}
             onPress={() =>
               navigation.navigate('ProjectDetail', {
                 projectId: item.id,
@@ -298,12 +323,20 @@ export default function ProjectsListScreen({ navigation }) {
           loading ? (
             <View style={styles.loadingBox}>
               <ActivityIndicator size="large" color={colors.primary} />
-              <Text style={styles.loadingText}>Fetching projects...</Text>
+              <Text style={styles.loadingText}>
+                {isSupervisor
+                  ? 'Fetching assigned projects...'
+                  : 'Fetching projects...'}
+              </Text>
             </View>
           ) : errorMessage ? (
             <EmptyState
               iconName="alert-circle-outline"
-              title="Failed to Load Projects"
+              title={
+                isSupervisor
+                  ? 'Failed to Load Assigned Projects'
+                  : 'Failed to Load Projects'
+              }
               description={errorMessage}
               actionLabel="Retry"
               onActionPress={() => {
@@ -318,12 +351,16 @@ export default function ProjectsListScreen({ navigation }) {
               title={
                 hasActiveSearchOrFilter
                   ? 'No Matching Projects'
-                  : 'No Projects Found'
+                  : isSupervisor
+                    ? 'No Assigned Projects'
+                    : 'No Projects Found'
               }
               description={
                 hasActiveSearchOrFilter
-                  ? 'No backend project records matched your search or filter.'
-                  : 'No projects have been created on the server yet.'
+                  ? 'No project records matched your search or filter.'
+                  : isSupervisor
+                    ? 'You do not have any projects assigned to your Supervisor account yet.'
+                    : 'No projects have been created on the server yet.'
               }
               actionLabel={
                 hasActiveSearchOrFilter ? 'Clear Search & Filters' : 'Refresh'
@@ -338,16 +375,18 @@ export default function ProjectsListScreen({ navigation }) {
         }
       />
 
-      <TouchableOpacity
-        activeOpacity={0.85}
-        onPress={() => navigation.navigate('CreateProject')}
-        accessibilityRole="button"
-        accessibilityLabel="Add New Project"
-        style={styles.fab}
-      >
-        <Ionicons name="add" size={22} color={colors.secondary} />
-        <Text style={styles.fabText}>Add Project</Text>
-      </TouchableOpacity>
+      {isAdmin ? (
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() => navigation.navigate('CreateProject')}
+          accessibilityRole="button"
+          accessibilityLabel="Add New Project"
+          style={styles.fab}
+        >
+          <Ionicons name="add" size={22} color={colors.secondary} />
+          <Text style={styles.fabText}>Add Project</Text>
+        </TouchableOpacity>
+      ) : null}
     </ScreenContainer>
   );
 }
@@ -357,6 +396,9 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     paddingBottom: 92,
     flexGrow: 1,
+  },
+  supervisorListContent: {
+    paddingBottom: spacing.xl,
   },
   headerAddBtn: {
     flexDirection: 'row',

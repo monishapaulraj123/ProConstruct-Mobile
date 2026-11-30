@@ -87,25 +87,11 @@ export const ROLE_TAB_CONFIG = {
       component: SupervisorDashboardScreen,
     },
     {
-      name: 'Site',
-      label: 'Site',
-      icon: 'construct-outline',
-      activeIcon: 'construct',
-      component: ModulePlaceholderScreen,
-      initialParams: {
-        title: 'Site Operations',
-        subtitle: 'Supervisor Site Management',
-        iconName: 'construct-outline',
-        description:
-          'Monitor assigned site milestones, daily progress logs, inspections, and safety checklists.',
-        plannedFeatures: [
-          'Stage-wise construction progress updates',
-          'Daily site photo and activity logging',
-          'Quality inspection & rework checklists',
-          'Assigned project specifications overview',
-        ],
-        endpointHint: 'Stage 2 API: /api/projects & /api/attendance/sites',
-      },
+      name: 'Projects',
+      label: 'Projects',
+      icon: 'business-outline',
+      activeIcon: 'business',
+      component: ProjectsListScreen,
     },
     {
       name: 'Attendance',
