@@ -3,6 +3,8 @@ import SupervisorDashboardScreen from '../screens/dashboards/SupervisorDashboard
 import WorkerDashboardScreen from '../screens/dashboards/WorkerDashboardScreen';
 import ClientDashboardScreen from '../screens/dashboards/ClientDashboardScreen';
 import ProjectsListScreen from '../screens/projects/ProjectsListScreen';
+import WorkerSiteScreen from '../screens/projects/WorkerSiteScreen';
+import WorkerAttendanceScreen from '../screens/attendance/WorkerAttendanceScreen';
 import ModulePlaceholderScreen from '../screens/common/ModulePlaceholderScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
 import { SUPPORTED_ROLES } from '../utils/roleUtils';
@@ -153,45 +155,18 @@ export const ROLE_TAB_CONFIG = {
       component: WorkerDashboardScreen,
     },
     {
-      name: 'MyWork',
-      label: 'My Work',
-      icon: 'hammer-outline',
-      activeIcon: 'hammer',
-      component: ModulePlaceholderScreen,
-      initialParams: {
-        title: 'My Assigned Work',
-        subtitle: 'Daily Site Tasks & Targets',
-        iconName: 'hammer-outline',
-        description:
-          'View your daily assigned construction tasks, work zone details, and supervisor instructions.',
-        plannedFeatures: [
-          'Daily task checklist by floor/zone',
-          'Task completion progress reporting',
-          'Supervisor notes and safety requirements',
-        ],
-        endpointHint: 'Stage 2 API: /api/attendance/today & /api/work',
-      },
+      name: 'MySite',
+      label: 'My Site',
+      icon: 'business-outline',
+      activeIcon: 'business',
+      component: WorkerSiteScreen,
     },
     {
       name: 'Attendance',
       label: 'Attendance',
-      icon: 'location-outline',
-      activeIcon: 'location',
-      component: ModulePlaceholderScreen,
-      initialParams: {
-        title: 'GPS Site Attendance',
-        subtitle: 'Worker Check-In & Shift History',
-        iconName: 'location-outline',
-        description:
-          'Record geofenced daily check-in and check-out on your assigned construction site.',
-        plannedFeatures: [
-          'Geofenced site check-in & check-out',
-          'Shift timer and total hours worked',
-          'Submit attendance correction request',
-          'Monthly attendance history log',
-        ],
-        endpointHint: 'Stage 2 API: /api/attendance/check-in',
-      },
+      icon: 'calendar-outline',
+      activeIcon: 'calendar',
+      component: WorkerAttendanceScreen,
     },
     {
       name: 'Updates',

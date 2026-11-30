@@ -319,6 +319,70 @@ export const projectService = {
       throw classifyApiError(error, 'project-progress');
     }
   },
+
+  async getWorkerAssignedSites() {
+    try {
+      const response = await api.get('/projects/worker/assigned');
+      const payload = response?.data;
+
+      if (payload?.success !== true || !Array.isArray(payload?.data)) {
+        throw {
+          isClassifiedApiError: true,
+          type: API_ERROR_TYPES.INVALID_RESPONSE,
+          status: response?.status ?? null,
+          message:
+            'Received an unexpected response format while loading assigned site information.',
+        };
+      }
+
+      const assignments = payload.data
+        .map((raw, idx) => {
+          if (!raw || typeof raw !== 'object') return null;
+          const progressRaw = toNullableNumber(raw.overall_progress_percentage);
+          return {
+            key: raw.project_id
+              ? `proj-${raw.project_id}`
+              : raw.site_id
+                ? `site-${raw.site_id}`
+                : `asn-${idx}`,
+            assignmentSource: toSafeText(raw.assignment_source),
+            siteId: raw.site_id ?? null,
+            siteCode: toSafeText(raw.site_code),
+            siteName: toSafeText(raw.site_name),
+            siteAddress: toSafeText(raw.site_address) || toSafeText(raw.location),
+            workingStartTime: toSafeText(raw.working_start_time),
+            workingEndTime: toSafeText(raw.working_end_time),
+            assignedDate: raw.assigned_date || null,
+            projectId: raw.project_id ?? null,
+            code: toSafeText(raw.project_code),
+            name: toSafeText(raw.project_name) || toSafeText(raw.site_name) || 'Assigned Site',
+            constructionType: toSafeText(raw.construction_type_name),
+            currentStage: toSafeText(raw.construction_stage_name),
+            supervisorName: toSafeText(raw.supervisor_name),
+            location: toSafeText(raw.location),
+            district: toSafeText(raw.district),
+            state: toSafeText(raw.state),
+            progress:
+              progressRaw === null
+                ? null
+                : Math.max(0, Math.min(100, Math.round(progressRaw))),
+            status: toSafeText(raw.project_status),
+            startDate: raw.start_date || null,
+            expectedCompletion: raw.expected_completion_date || null,
+            serviceName: toSafeText(raw.service_name),
+            roleInProject: toSafeText(raw.role_in_project),
+          };
+        })
+        .filter(Boolean);
+
+      return {
+        assignments,
+        primarySite: payload.site || null,
+      };
+    } catch (error) {
+      throw classifyApiError(error, 'worker-projects');
+    }
+  },
 };
 
 export default projectService;
