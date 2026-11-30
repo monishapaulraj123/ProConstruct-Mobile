@@ -53,11 +53,11 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const restoreSession = useCallback(async () => {
-    setIsInitializing(true);
-
+  const performSessionCheck = useCallback(async (shouldContinue = () => true) => {
     try {
       const token = await getToken();
+      if (!shouldContinue()) return;
+
       if (!token) {
         setUser(null);
         return;
@@ -67,9 +67,11 @@ export function AuthProvider({ children }) {
         skipUnauthorizedHandler: true,
       });
 
+      if (!shouldContinue()) return;
       setUser(currentUser);
       setSessionMessage('');
     } catch (error) {
+      if (!shouldContinue()) return;
       setUser(null);
 
       if (
@@ -78,6 +80,7 @@ export function AuthProvider({ children }) {
         error?.type === API_ERROR_TYPES.INVALID_RESPONSE
       ) {
         await removeToken();
+        if (!shouldContinue()) return;
         setSessionMessage('Your session has expired. Please sign in again.');
       } else {
         setSessionMessage(
@@ -86,13 +89,28 @@ export function AuthProvider({ children }) {
         );
       }
     } finally {
-      setIsInitializing(false);
+      if (shouldContinue()) {
+        setIsInitializing(false);
+      }
     }
   }, []);
 
+  const restoreSession = useCallback(async () => {
+    setIsInitializing(true);
+    await performSessionCheck();
+  }, [performSessionCheck]);
+
   useEffect(() => {
-    restoreSession();
-  }, [restoreSession]);
+    let active = true;
+    const timer = setTimeout(() => {
+      performSessionCheck(() => active);
+    }, 0);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [performSessionCheck]);
 
   useEffect(() => {
     const unsubscribe = registerUnauthorizedHandler(async (reason) => {
